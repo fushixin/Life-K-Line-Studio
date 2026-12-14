@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.studio/
+*.log
+*.tsbuildinfo
+out/
+release/
+runtime/
+.verification/
+delivery/

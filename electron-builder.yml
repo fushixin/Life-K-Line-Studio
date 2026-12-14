@@ -1,0 +1,41 @@
+appId: studio.lifekline.desktop
+productName: Life K-Line Studio
+executableName: LifeKLineStudio
+directories:
+  output: delivery
+  buildResources: resources/icons
+asar: true
+npmRebuild: false
+files:
+  - out/**/*
+  - "!node_modules/@remotion/compositor-*/**/*"
+  - "!node_modules/.remotion/**/*"
+extraResources:
+  - from: runtime
+    to: runtime
+    filter: ["**/*", "!**/*.log"]
+  - from: examples/media
+    to: runtime/sample
+  - from: resources/icons
+    to: runtime/icons
+win:
+  icon: resources/icons/icon.ico
+  target: [nsis, portable]
+  fileAssociations:
+    - ext: lkproj
+      name: LifeKLineStudio.Project
+      description: 人生 K 线创作工作室项目
+      icon: icon.ico
+nsis:
+  artifactName: LifeKLineStudio-Setup-x64.exe
+  perMachine: true
+  differentialPackage: false
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  deleteAppDataOnUninstall: false
+portable:
+  artifactName: LifeKLineStudio-Portable-x64.exe
+compression: normal
+publish: null
