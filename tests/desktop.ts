@@ -89,7 +89,7 @@ try {
       }),
     ]
     q.clips = [
-      clip.parse({ id: 'song', kind: '音乐', asset: 'echo', start: 0, name: 'echo', duration: 3 }),
+      clip.parse({ id: 'song', kind: '音乐', asset: 'bgm', start: 0, name: 'bgm', duration: 3 }),
       clip.parse({ id: 'caption', kind: '字幕', name: '启程', text: '从这里出发', start: 0.5, duration: 2 }),
       clip.parse({ id: 'fx', kind: '特效', mode: '光线扫描', name: '光线', start: 0, duration: 3 }),
     ]

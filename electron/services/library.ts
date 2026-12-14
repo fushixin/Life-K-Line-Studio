@@ -11,6 +11,7 @@ import { prefs, type Summary, type Index, type Folders, type Job } from '../ipc/
 import sample from '../../examples/project.json'
 
 export const root = app.isPackaged ? path.join(process.resourcesPath, 'runtime') : path.resolve('runtime')
+export const headlessTest = !!process.env.PORTABLE_EXECUTABLE_DIR && process.env.LK_TEST_HEADLESS === '1'
 export const resource = (...pieces: string[]) => path.join(root, ...pieces)
 export const data = (...pieces: string[]) => path.join(app.getPath('userData'), ...pieces)
 export const key = z.string().uuid()
@@ -91,7 +92,12 @@ export class Library {
     return image.resize({ width: 240, quality: 'good' })
   }
   async create(raw: Project, source: string) {
-    const p = source === 'sample' ? parseProject(sample) : this.verify(raw)
+    const p = source === 'sample' ? parseProject(raw) : this.verify(raw)
+    if (source === 'sample') {
+      const bundled = new Set(parseProject(sample).assets.map(file))
+      if (p.assets.some((a) => !bundled.has(file(a)))) throw Error('项目含未知示例素材')
+      references(p)
+    }
     const old = p.id
     p.id = uid()
     await fs.mkdir(work(p.id))

@@ -50,6 +50,19 @@ export function update(f: (p: Project) => void) {
   const { p, past } = state(),
     next = structuredClone(p)
   f(next)
+  if (p.video.target !== next.video.target && next.video.target !== null) {
+    for (const c of next.clips) {
+      if (
+        c.kind === '音乐' &&
+        c.asset === 'bgm' &&
+        c.start === 0 &&
+        !c.bind &&
+        !c.date &&
+        c.duration === p.video.target
+      )
+        c.duration = next.video.target
+    }
+  }
   const valid = parseProject(next)
   if (JSON.stringify(p) === JSON.stringify(valid)) return
   set({ past: [...past.slice(-59), p], future: [] })
@@ -137,8 +150,8 @@ export async function duplicate() {
   const p = state().p
   await enter(await call('create', { ...p, name: p.name + ' 副本' }, 'copy'))
 }
-export async function create(input: StoryInput, media: boolean) {
-  const p = makeStory(input, media && input.script ? demo.assets : []),
+export async function create(input: StoryInput) {
+  const p = makeStory(input, demo.assets),
     settings = state().index!.prefs
   const { short, aspect, fps } = settings,
     long = Math.round((short * 8) / 9) * 2

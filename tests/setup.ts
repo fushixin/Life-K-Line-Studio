@@ -5,7 +5,9 @@ import { execFileSync } from 'node:child_process'
 import { crc32 } from 'node:zlib'
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
-const root = path.resolve('.verification/安装 复测-1.3')
+const root = process.argv.includes('--isolated')
+  ? await fs.mkdtemp(path.resolve('.verification/bgm-setup-'))
+  : path.resolve('.verification/安装 复测-1.3')
 await fs.mkdir(root, { recursive: true })
 const buf = await fs.readFile('delivery/LifeKLineStudio-Setup-x64.exe')
 const magic = Buffer.from('377abcaf271c', 'hex')
@@ -39,3 +41,7 @@ for (const item of files) {
   count++
 }
 console.log('NSIS payload verified', count, 'files')
+assert.equal(
+  await digest(path.join(root, 'resources/runtime/sample/bgm.m4a')),
+  await digest('examples/media/bgm.m4a'),
+)

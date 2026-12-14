@@ -5,7 +5,7 @@ import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { z } from 'zod'
-import { Library, key, work, data, log, resource } from '../services/library'
+import { Library, key, work, data, log, resource, headlessTest } from '../services/library'
 import { validFile } from '../services/archive'
 import { Queue } from '../services/queue'
 import { prefs, type Actions, type Folders } from '../ipc/types'
@@ -80,7 +80,8 @@ function windowFor(isPreview = false) {
   win.webContents.on('will-navigate', (e) => e.preventDefault())
   win.webContents.on('will-attach-webview', (e) => e.preventDefault())
   win.webContents.on('render-process-gone', (_, details) => log('页面退出 ' + details.reason))
-  win.once('ready-to-show', () => win.show())
+  if (headlessTest) win.webContents.setAudioMuted(true)
+  else win.once('ready-to-show', () => win.show())
   void win.loadURL(ui + (isPreview ? '#preview' : '')).catch((e) => log(String(e)))
   return win
 }

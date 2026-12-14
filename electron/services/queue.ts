@@ -4,7 +4,7 @@ import fs from 'node:fs/promises'
 import { file, uid, type Project } from '../../src/model'
 import { plan } from '../../src/engine'
 import { options, type Job, type Config, type Snapshot } from '../ipc/types'
-import { Library, log, work, root, key } from './library'
+import { Library, log, work, root, key, headlessTest } from './library'
 export class Queue {
   items = new Map<string, Snapshot>()
   active?: Electron.UtilityProcess
@@ -113,7 +113,7 @@ export class Queue {
     } else {
       j.progress = 1
       j.done = j.frames
-      if (Notification.isSupported())
+      if (!headlessTest && Notification.isSupported())
         new Notification({ title: '导出完成', body: j.name, silent: true }).show()
     }
     j.ended = Date.now()

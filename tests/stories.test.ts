@@ -32,8 +32,32 @@ for (const kind of storyKinds)
       assert.equal(storyStats(p, m).last, profile.chapters.at(-1)![1])
     }
     const p = makeStory({ ...input, script: false }, media)
-    assert.equal(p.events.length + p.clips.length + p.assets.length, 0)
+    assert.equal(p.events.length, 0)
+    assert.deepEqual(
+      p.assets.map((a) => a.id),
+      ['bgm'],
+    )
+    assert.deepEqual(
+      p.clips.map((c) => [c.kind, c.asset, c.start, c.duration]),
+      [['音乐', 'bgm', 0, 45]],
+    )
     assert.equal(plan(p).gaps.length, 0)
+    for (const script of [true, false]) {
+      const silent = makeStory({ ...input, script, music: false }, media)
+      assert.ok(!silent.assets.some((a) => a.type === '音乐'))
+      assert.ok(!silent.clips.some((c) => c.kind === '音乐'))
+      assert.equal(plan(silent).duration, 45)
+      const musicOnly = makeStory({ ...input, script, media: false }, media)
+      assert.deepEqual(
+        musicOnly.assets.map((a) => a.id),
+        ['bgm'],
+      )
+      assert.deepEqual(
+        musicOnly.clips.filter((c) => c.kind === '音乐').map((c) => c.asset),
+        ['bgm'],
+      )
+      assert.equal(plan(musicOnly).duration, 45)
+    }
   })
 test('爱情阶段、相伴时长和实际回撤', () => {
   const p = loveSample(media),

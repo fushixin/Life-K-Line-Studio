@@ -231,6 +231,27 @@ export interface StoryInput {
   end: string
   metric: string
   script: boolean
+  media?: boolean
+  music?: boolean
+}
+function addMusic(p: Project, quietEnding = false) {
+  const music = p.assets.find((a) => a.type === '音乐' && a.id === 'bgm')
+  if (!music) return
+  const timeline = plan(p)
+  p.clips.push(
+    clip.parse({
+      id: uid(),
+      name: music.name,
+      kind: '音乐',
+      asset: music.id,
+      start: 0,
+      duration: quietEnding ? timeline.starts[p.segments.at(-1)!.id] : timeline.duration,
+      volume: 0.48,
+      fadeIn: 1.2,
+      fadeOut: quietEnding ? 0.35 : 2.4,
+      loop: true,
+    }),
+  )
 }
 export function makeStory(input: StoryInput, assets: Project['assets'] = [], profile = stories[input.kind]) {
   const { kind, name, start, end, script } = input
@@ -253,14 +274,17 @@ export function makeStory(input: StoryInput, assets: Project['assets'] = [], pro
     p.outro = { enabled: true, template: recap, text: profile.closing, duration: 6 }
     p.settings.indicators = ['MA5', 'MA20']
   }
+  p.assets = structuredClone(
+    assets.filter((a) => (a.type === '音乐' ? input.music !== false : script && input.media !== false)),
+  )
   if (!script) {
     Object.assign(p.segments[0], { start, end })
+    addMusic(p)
     return parseProject(p)
   }
   const love = kind === '爱情'
   p.life.period = '自定义'
   p.life.days = Math.max(1, Math.round(span / (count * 10)))
-  p.assets = structuredClone(assets)
   const available = (id?: string) => (p.assets.some((a) => a.id === id) ? id : undefined)
   p.settings.backdrop = available(love ? 'moon' : 'summit')
   p.segments = []
@@ -333,24 +357,7 @@ export function makeStory(input: StoryInput, assets: Project['assets'] = [], pro
       )
   }
   if (love) directLove(p)
-  const music = available('echo')
-  if (music) {
-    const stop = love ? plan(p).starts[p.segments[10].id] : 45
-    p.clips.push(
-      clip.parse({
-        id: uid(),
-        name: '回声',
-        kind: '音乐',
-        asset: music,
-        start: 0,
-        duration: stop,
-        volume: 0.48,
-        fadeIn: 1.2,
-        fadeOut: love ? 0.35 : 2.4,
-        loop: true,
-      }),
-    )
-  }
+  addMusic(p, love)
   return parseProject(p)
 }
 export const loveDemo: StoryInput = {

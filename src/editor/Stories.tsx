@@ -38,6 +38,7 @@ export function StoryShape({ profile }: { profile: (typeof stories)[StoryKind] }
 export function StoryDialog() {
   const [draft, write] = useState(() => initial('人生')),
     [media, include] = useState(true),
+    [music, setMusic] = useState(true),
     [error, report] = useState(''),
     [busy, wait] = useState(false)
   const profile = stories[draft.kind]
@@ -62,7 +63,7 @@ export function StoryDialog() {
     if (!draft.start || !draft.end || draft.start > draft.end) return report('请检查起止日期')
     wait(true)
     try {
-      await create(draft, media)
+      await create({ ...draft, media, music })
     } catch (e) {
       report((e as Error).message)
     } finally {
@@ -151,7 +152,11 @@ export function StoryDialog() {
               checked={draft.script && media}
               onChange={(e) => include(e.target.checked)}
             />
-            附带示例图片和音乐
+            附带示例图片和音效
+          </label>
+          <label>
+            <input type="checkbox" checked={music} onChange={(e) => setMusic(e.target.checked)} />
+            使用默认背景音乐
           </label>
         </div>
         <div className="storyHint" style={{ borderLeftColor: profile.accent }}>

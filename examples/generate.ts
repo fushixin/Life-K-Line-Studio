@@ -1,4 +1,5 @@
 import sharp from 'sharp'
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs/promises'
 import { random } from '../src/engine/candles'
 import { parseProject } from '../src/model'
@@ -155,7 +156,8 @@ await scene('summit', 428, '#fff4c3', '#ff8e43', '#cd4e34', '#050e22')
 await scene('dawn', 505, '#fff8da', '#feaf7d', '#d66f6a', '#122852')
 await scene('night', 385, '#fdf4bb', '#25a8e1', '#a04273', '#030923', true)
 await scene('moon', 260, '#e3fdff', '#539ec6', '#323259', '#010222')
-function audio(key: string, len: number) {
+async function chime() {
+  const len = 2
   const hz = 44100,
     n = hz * len,
     b = Buffer.alloc(44 + 2 * n)
@@ -171,33 +173,27 @@ function audio(key: string, len: number) {
   b.writeUInt16LE(16, 34)
   b.write('data', 36)
   b.writeUInt32LE(n * 2, 40)
-  const wave: number[] = [],
-    sin = (x: number) => Math.sin(2 * Math.PI * x)
+  const sin = (x: number) => Math.sin(2 * Math.PI * x)
   for (let i = 0; i < n; i++) {
-    const t = i / hz,
-      u = t % 0.5,
-      section = t % 4,
-      bass = [55, 43.654, 65.406, 49][Math.floor(t / 4) % 4]
-    let v =
-      sin(52 * u - 3 * Math.exp(-30 * u)) * Math.exp(-u * 13) * 0.34 +
-      sin(t * bass) * Math.sin((Math.PI * section) / 4) * 0.22
-    for (const m of [2, 3, 4, 6])
-      v += 0.07 * sin(t * bass * m + 0.06 * sin(t * 0.6)) * Math.sin((Math.PI * section) / 4)
-    for (let j = 0; j < 5; j++) {
-      const a = u + j * 0.5,
-        f = bass * [4, 6, 8, 12, 9, 8, 6, 8][(Math.floor(t * 2) + 8 - j) % 8]
-      v += (sin(f * a) + 0.24 * sin(2 * f * a)) * 0.18 * Math.exp(-2 * a) * Math.min(1, a * 90)
-    }
-    if (key === 'chime') v = (sin(659 * t) + sin(988 * t) + sin(1319 * t)) * 0.27 * Math.exp(-t * 3)
+    const t = i / hz
+    let v = (sin(659 * t) + sin(988 * t) + sin(1319 * t)) * 0.27 * Math.exp(-t * 3)
     v *= Math.min(1, t * 8, (len - t) * 2)
     b.writeInt16LE(Math.round(Math.tanh(v) * 30000), 44 + i * 2)
-    const k = Math.floor((i / n) * 900)
-    wave[k] = Math.max(wave[k] || 0, Math.round(Math.abs(Math.tanh(v)) * 100) / 100)
   }
-  return fs.writeFile('examples/media/' + key + '.wav', b).then(() => wave)
+  await fs.writeFile('examples/media/chime.wav', b)
 }
-const wave = await audio('echo', 45)
-await audio('chime', 2)
+await chime()
+// Use the complete, indexed AAC track. Only decode for waveform metadata.
+const pcm = execFileSync(
+  process.platform === 'win32' ? 'node_modules/@seydx/node-av-ffmpeg-win32-x64/ffmpeg.exe' : 'ffmpeg',
+  ['-v', 'error', '-i', 'examples/media/bgm.m4a', '-ac', '1', '-ar', '44100', '-f', 's16le', 'pipe:1'],
+  { windowsHide: true, maxBuffer: 32 * 1024 ** 2 },
+)
+const wave: number[] = []
+for (let i = 0; i < pcm.length; i += 2) {
+  const k = Math.floor(i / (2 * 2205))
+  wave[k] = Math.max(wave[k] || 0, Math.round(Math.abs(pcm.readInt16LE(i)) / 327.68) / 100)
+}
 const segments = [
   ['初识世界', '1998-01-01', '2007-12-31', '缓慢上涨', 56, 7, 5, '成长', 0.32],
   ['青春序曲', '2008-01-01', '2015-12-31', '宽幅横盘', 0, 6, 7, '平静', 0.42],
@@ -239,7 +235,7 @@ const p = parseProject({
       ext: 'jpg',
       type: '图片',
     })),
-    { id: 'echo', type: '音乐', name: 'Echoes of Life', length: 45, ext: 'wav', wave },
+    { id: 'bgm', type: '音乐', name: 'bgm.m4a', length: pcm.length / 2 / 44100, ext: 'm4a', wave },
     { id: 'chime', name: '星光', type: '音效', length: 2, ext: 'wav' },
   ],
   events: [
@@ -310,12 +306,14 @@ const p = parseProject({
     })),
     {
       id: 'a1',
-      asset: 'echo',
+      asset: 'bgm',
       kind: '音乐',
-      name: 'Echoes of Life',
+      name: 'bgm.m4a',
       start: 0,
       duration: 45,
-      volume: 0.62,
+      volume: 0.48,
+      loop: true,
+      fadeIn: 1.2,
       fadeOut: 2,
     },
     {

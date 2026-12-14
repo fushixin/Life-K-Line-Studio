@@ -1,5 +1,5 @@
 import { chromium } from 'playwright-core'
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import path from 'node:path'
 import fs from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
@@ -10,8 +10,11 @@ import sample from '../examples/project.json'
 await fs.mkdir('.verification', { recursive: true })
 await fs.mkdir('output', { recursive: true })
 const root = await fs.mkdtemp(path.resolve('.verification/便携 独立-'))
-const exe = path.join(root, 'LifeKLineStudio-Portable-x64.exe')
-await fs.copyFile('delivery/LifeKLineStudio-Portable-x64.exe', exe)
+const unpacked = process.argv.includes('--dir')
+const exe = unpacked
+  ? path.resolve('delivery/win-unpacked/LifeKLineStudio.exe')
+  : path.join(root, 'LifeKLineStudio-Portable-x64.exe')
+if (!unpacked) await fs.copyFile('delivery/LifeKLineStudio-Portable-x64.exe', exe)
 const data = path.join(root, 'LifeKLineStudio-Data')
 await fs.mkdir(path.join(data, 'database'), { recursive: true })
 const db = new DatabaseSync(path.join(data, 'database/app.db'))
@@ -25,9 +28,10 @@ db.prepare('INSERT INTO records VALUES(?,?,?,?)').run(
   Date.now(),
 )
 db.close()
-const env: NodeJS.ProcessEnv = { ...process.env }
+const env: NodeJS.ProcessEnv = { ...process.env, LK_TEST_HEADLESS: '1' }
 delete env.Path
-delete env.PORTABLE_EXECUTABLE_DIR
+if (unpacked) env.PORTABLE_EXECUTABLE_DIR = root
+else delete env.PORTABLE_EXECUTABLE_DIR
 env.PATH = process.env.SystemRoot + '\\System32;' + process.env.SystemRoot
 console.log('TEST', root)
 const child = spawn(exe, ['--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1'], {
@@ -56,10 +60,52 @@ try {
   const folders = await page.evaluate(async () => (await window.studio.invoke('index')).folders)
   assert.equal(folders.exports, root)
   console.log('便携模式与启动首页通过')
+  for (const enabled of [true, false]) {
+    await page.getByRole('button', { name: '新建项目', exact: true }).click()
+    const music = page.getByLabel('使用默认背景音乐')
+    assert.ok(await music.isChecked())
+    if (!enabled) await music.uncheck()
+    await page.locator('.ant-modal .ant-btn-primary').click()
+    await page.waitForSelector('.viewport')
+    await page.locator('nav button').filter({ hasText: '音频' }).click()
+    assert.equal(await page.locator('.library .item').filter({ hasText: 'bgm.m4a' }).count(), enabled ? 1 : 0)
+    if (enabled) {
+      const info = await page.waitForFunction(
+        () => {
+          const audio = Array.from(document.querySelectorAll('audio')).find((a) => a.src.includes('bgm.m4a'))
+          return audio && audio.readyState >= 2 && audio.seekable.length && audio.seekable.end(0)
+        },
+        undefined,
+        { timeout: 15000 },
+      )
+      assert.ok(Math.abs(Number(await info.jsonValue()) - 116.146) < 0.05)
+      await page.locator('nav button').filter({ hasText: '基础' }).click()
+      await page.getByLabel('目标秒数').fill('24')
+      await page.waitForSelector('.viewport')
+    }
+    await page.locator('.bar [title="项目首页"]').click()
+    await page.waitForSelector('.feature')
+    const draft = await page.evaluate(async () => {
+      const api = window.studio.invoke
+      return (await api('open', 'draft', (await api('index')).drafts[0].id))!.p
+    })
+    assert.deepEqual(
+      draft.assets.map((a) => a.id),
+      enabled ? ['bgm'] : [],
+    )
+    assert.deepEqual(
+      draft.clips.map((c) => c.asset),
+      enabled ? ['bgm'] : [],
+    )
+    if (enabled) assert.equal(draft.clips[0].duration, 24)
+  }
+  console.log('自由创作默认音乐、关闭配乐、预览时长与草稿重读通过')
   await page.locator('.loveButton').click()
   await page.waitForSelector('.stage')
   assert.equal(await page.locator('.stage').count(), 11)
   assert.match(await page.locator('.readout').innerText(), /感情温度/)
+  await page.locator('nav button').filter({ hasText: '音频' }).click()
+  assert.equal(await page.locator('.library .item').filter({ hasText: 'bgm.m4a' }).count(), 1)
   console.log('爱情示例、11 阶段与感情温度通过')
   await page.waitForSelector('.viewport')
   await page.waitForTimeout(1000)
@@ -77,7 +123,7 @@ try {
       duration: 1,
     }),
   ]
-  p.clips = [clip.parse({ id: 'score', name: '回声', kind: '音乐', asset: 'echo', start: 0, duration: 3 })]
+  p.clips = [clip.parse({ id: 'score', name: 'bgm', kind: '音乐', asset: 'bgm', start: 0, duration: 3 })]
   const task = await page.evaluate(async (p) => {
     const api = window.studio.invoke
     const copy = await api('create', p, 'sample')
@@ -104,7 +150,35 @@ try {
       await fs.writeFile(path.join(root, 'job.json'), JSON.stringify({ ...job, cover: '' }, null, 2))
       assert.equal(job.status, 'done')
       assert.equal(job.done, 180)
-      await fs.copyFile(job.path, 'output/Portable-HD.mp4')
+      // Compare the decoded export with the chosen track away from the fades.
+      const decode = (file: string) => {
+        const bytes = execFileSync(
+          'runtime/hardware/ffmpeg.exe',
+          ['-v', 'error', '-i', file, '-t', '3', '-ac', '1', '-ar', '8000', '-f', 'f32le', 'pipe:1'],
+          { windowsHide: true },
+        )
+        return new Float32Array(bytes.buffer, bytes.byteOffset, bytes.length / 4)
+      }
+      const ref = decode('examples/media/bgm.m4a'),
+        actual = decode(job.path)
+      assert.ok(actual.length >= 23900)
+      let best = 0
+      for (let shift = -400; shift <= 400; shift++) {
+        let ab = 0,
+          aa = 0,
+          bb = 0
+        for (let i = 4000; i < 20000; i++) {
+          const a = ref[i],
+            b = actual[i + shift]
+          aa += a * a
+          bb += b * b
+          ab += a * b
+        }
+        best = Math.max(best, ab / Math.sqrt(aa * bb))
+      }
+      console.log('导出音轨与默认 BGM 的波形相关系数', best)
+      assert.ok(best > 0.9)
+      if (!process.argv.includes('--isolated')) await fs.copyFile(job.path, 'output/Portable-HD.mp4')
       console.log('PASS', job.path)
       break
     }

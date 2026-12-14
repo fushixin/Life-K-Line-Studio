@@ -14,7 +14,8 @@ test('每种故事模式的示例文件与首页副本一致，素材完整且�
   t.after(() => fs.rm(root, { recursive: true, force: true }))
   const demo = parseProject(sample)
   for (const kind of storyKinds) {
-    const p = await unpack('examples/' + sampleFile(kind), path.join(root, uid()))
+    const dir = path.join(root, uid())
+    const p = await unpack('examples/' + sampleFile(kind), dir)
     const expected = kind === '人生' ? demo : storySample(kind, demo.assets)
     assert.equal(p.settings.story, kind)
     assert.equal(p.name, expected.name)
@@ -27,7 +28,14 @@ test('每种故事模式的示例文件与首页副本一致，素材完整且�
       expected.events.map((e) => [e.title, e.date]),
     )
     assert.ok(p.events.some((e) => e.images.length))
-    assert.ok(p.clips.some((c) => c.kind === '音乐'))
+    const music = p.clips.filter((c) => c.kind === '音乐')
+    assert.equal(music.length, 1)
+    assert.equal(music[0].asset, 'bgm')
+    assert.equal(music[0].start, 0)
+    assert.deepEqual(
+      await fs.readFile(path.join(dir, 'bgm.m4a')),
+      await fs.readFile('examples/media/bgm.m4a'),
+    )
     assert.ok(p.clips.some((c) => c.kind === '字幕'))
     const m = plan(p)
     assert.equal(m.gaps.length, 0)

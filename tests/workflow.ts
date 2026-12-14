@@ -85,7 +85,8 @@ try {
       date: p.events[0].date,
       display: p.events[0].display,
       photos: p.events[0].images.length,
-      fx: p.clips[0].mode,
+      fx: p.clips.find((c) => c.kind === '特效')?.mode,
+      music: p.clips.find((c) => c.kind === '音乐')?.asset,
       draft: draft?.p.name,
       backup: backup?.p.name,
     }
@@ -102,6 +103,7 @@ try {
     display: '全屏电影',
     photos: 1,
     fx: '光线扫描',
+    music: 'bgm',
     draft: '草稿测试',
     backup: '三段人生',
   })
